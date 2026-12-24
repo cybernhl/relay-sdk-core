@@ -34,3 +34,7 @@ PoC 規劃中：機制已在本地 PoC 驗證，本 repo 為正式拆分骨架�
 ## PoC 程式碼
 
 `relay_sdk_core/`：common（envelope/Ed25519/X25519/HKDF/ChaCha20-Poly1305/hello/收據）、peer（媒合 session 狀態機）、init_brokers（bootstrap/備援驗簽）、camouflage（偽裝層）、cover_traffic（掩護分類）。server/client SDK 以 vendored 副本引用本核心，正式版改套件依賴。測試：`python3 tests/test_smoke.py`；偽裝示範：`python3 scripts/demo_camouflage.py`。
+
+## Server 群組與容錯（SPEC §19）
+
+`relay_sdk_core/server_group.py` 為共用核心：多 client KV 狀態（client_id+session_id 命名空間隔離、每 client 併發上限、txn 上下文/seq/配額/最後活動）、商城簽章成員證書驗證（無證書/偽造/過期/撤銷拒絕）、成員移除撤銷+群組金鑰輪替（舊金鑰解不開新 wrapped 上下文）、epoch/lease fencing（舊 epoch 與同 epoch 衝突拒絕）、client 單一 active server + presence/LWT 與低頻心跳閾值切換 + rekey（新 ephemeral session key、未完成 txn 標記失敗不重打）、KV/JSON canonical 編碼（headers/query 陣列保序保重複鍵、body base64、特殊字元由 JSON serializer 跳脫；MD5 是雜湊非編碼，不用於傳輸，完整性靠 AEAD tag 與簽章）。
