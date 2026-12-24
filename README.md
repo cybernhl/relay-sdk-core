@@ -65,6 +65,8 @@ PoC 已拆分進本 repo（`v0.1.0-poc`），機制經本地 PoC 與 smoke test 
 
 | 2026-12-24 | v0.2.0-SNAPSHOT | 怪異回應鏈路雙層加密：加工 key 加密 body、client 傳輸加密、server 雙解，538 筆全過；Kotlin ProcessingBodyCipher + 向量（docs/weird-response-chain-test.md） |
 
+| 2026-12-24 | v0.2.0-SNAPSHOT | Ktor 跨平台自動執行：processed KV 重組 post target、response KV 化（盲寫，CI 驗證） |
+
 完整紀錄見 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
 
 ## KMP SDK（Phase 4）
