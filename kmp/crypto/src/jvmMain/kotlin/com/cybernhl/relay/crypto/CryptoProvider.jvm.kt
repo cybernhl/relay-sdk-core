@@ -31,6 +31,9 @@ actual object CryptoProvider {
         return send to recv
     }
 
+    actual fun processingBodyCipher(key: ByteArray): ProcessingBodyCipher =
+        JvmProcessingBodyCipher(key)
+
     internal fun hkdf(ikm: ByteArray, salt: ByteArray, info: ByteArray, length: Int = 32): ByteArray {
         val mac = Mac.getInstance("HmacSHA256")
         mac.init(SecretKeySpec(if (salt.isEmpty()) ByteArray(32) else salt, "HmacSHA256"))
@@ -101,5 +104,29 @@ private class JvmSessionCipher(key: ByteArray) : SessionCipher {
         val n = ByteArray(12)
         for (i in 0 until 8) n[4 + i] = (seq ushr (8 * (7 - i))).toByte()
         return n
+    }
+}
+
+private class JvmProcessingBodyCipher(key: ByteArray) : ProcessingBodyCipher {
+    private val keyBytes = key.copyOf()
+    init { require(keyBytes.size == 32) { "processing key must be 32 bytes" } }
+
+    override fun encrypt(plaintext: ByteArray, status: Int, nonce: ByteArray): ByteArray {
+        require(nonce.size == 12) { "nonce must be 12 bytes" }
+        val cipher = Cipher.getInstance("ChaCha20-Poly1305")
+        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(keyBytes, "ChaCha20"),
+            ChaCha20ParameterSpec(nonce, 0))
+        cipher.updateAAD(ProcessingBodyCipher.associatedData(status))
+        return nonce + cipher.doFinal(plaintext)
+    }
+
+    override fun decrypt(blob: ByteArray, status: Int): ByteArray {
+        if (blob.size < 12 + 16) throw CryptoFailure("processing blob too short")
+        val cipher = Cipher.getInstance("ChaCha20-Poly1305")
+        cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(keyBytes, "ChaCha20"),
+            ChaCha20ParameterSpec(blob.copyOfRange(0, 12), 0))
+        cipher.updateAAD(ProcessingBodyCipher.associatedData(status))
+        return try { cipher.doFinal(blob.copyOfRange(12, blob.size)) }
+        catch (e: Exception) { throw CryptoFailure("processing body AEAD verify failed") }
     }
 }

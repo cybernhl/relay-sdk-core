@@ -16,7 +16,12 @@ Case fields:
   expect:   accept | reject
   reject_stage: client-read | client-validate | aead-process |
                 aead-processed   (where the chain must stop)
-  tamper:   None | process | processed  (flip ciphertext byte)
+  tamper:   None | process | processed  (flip transport ciphertext)
+            | processing-body | wrong-processing-key
+  body_encryption: processing (default; mock body AEAD-encrypted under
+            processing key only target+server hold, client sees
+            ciphertext and adds transport AEAD = double encryption)
+            | none
 """
 import base64, gzip, json
 
@@ -33,7 +38,8 @@ _cases = []
 
 
 def add(cat, response, request=None, wire="cl", process="add-header",
-        expect="accept", reject_stage=None, tamper=None, note=""):
+        expect="accept", reject_stage=None, tamper=None, note="",
+        body_encryption="processing"):
     req = {"method": "POST", "path": "/echo", "query": [],
            "headers": [["Content-Type", "application/json"]],
            "body_b64": b64('{"ping":1}')}
@@ -44,7 +50,8 @@ def add(cat, response, request=None, wire="cl", process="add-header",
     c = {"id": f"chain-{cat}-{len(_cases)+1:03d}", "category": cat,
          "request": req, "response": resp, "wire": wire,
          "process": process, "expect": expect,
-         "reject_stage": reject_stage, "tamper": tamper, "note": note}
+         "reject_stage": reject_stage, "tamper": tamper, "note": note,
+         "body_encryption": body_encryption}
     _cases.append(c)
     return c
 
@@ -261,6 +268,34 @@ def build_chain_cases():
             expect="reject", reject_stage="aead-processed",
             tamper="processed",
             note="ciphertext flip on processed-response: zero tolerance")
+
+    # --- G: processing-key (double encryption) failures + visibility ---
+    for i in range(8):
+        add("tamper-processing-body",
+            {"status": 200, "headers": [["Content-Type", "application/json"]],
+             "body_b64": b64(json.dumps({"secret": f"plain-{i}"}))},
+            process="json-mark", expect="reject",
+            reject_stage="processing-decrypt", tamper="processing-body",
+            note="flip byte in processing ciphertext: server double-decrypt fails")
+    for i in range(6):
+        add("wrong-processing-key",
+            {"status": 200, "headers": [], "body_b64": b64(f"secret-{i}")},
+            expect="reject", reject_stage="processing-decrypt",
+            tamper="wrong-processing-key",
+            note="target encrypted under a key the server does not hold")
+    for i in range(4):
+        add("client-blind",
+            {"status": 200,
+             "headers": [["Content-Type", "application/json"]],
+             "body_b64": b64(json.dumps(
+                 {"token": f"TOPSECRET-{i}", "v": i}))},
+            process="json-mark",
+            note="client KV/transport layers contain ciphertext only; "
+                 "plaintext appears only after server processing")
+    add("body-encryption-none",
+        {"status": 200, "headers": [], "body_b64": b64("plain-body")},
+        body_encryption="none",
+        note="unencrypted target body still chains (no processing header)")
 
     return list(_cases)
 

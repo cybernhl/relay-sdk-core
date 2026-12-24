@@ -8,6 +8,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from tests.weird_http.chain import expected_processed
+from tests.weird_http.processing_crypto import (ProcessingBodyCipher,
+                                                test_processing_key)
 from tests.weird_http.response_cases import build_chain_cases
 from tests.weird_http.validate import strip_hop_by_hop
 
@@ -15,6 +17,7 @@ OUTS = [
     ROOT / "tests/vectors/weird-response-chain-vectors.json",
     ROOT / "kmp/envelope/src/commonTest/resources/weird-response-chain-vectors.json",
     ROOT / "kmp/envelope/src/jvmTest/resources/weird-response-chain-vectors.json",
+    ROOT / "kmp/crypto/src/jvmTest/resources/weird-response-chain-vectors.json",
 ]
 
 
@@ -37,6 +40,23 @@ def main():
             }
         else:
             v["expected_processed"] = None
+        # Double-encryption vector: deterministic-nonce processing blob
+        # + TEST-ONLY processing key so Kotlin can verify decrypt and
+        # client-blindness (wrong key must fail).
+        r = c["response"]
+        plain = base64.b64decode(r["body_b64"] or "")
+        if c.get("body_encryption") == "processing" and plain and \
+                r["status"] not in (204, 304) and \
+                c["request"]["method"] != "HEAD":
+            nonce = hashlib.sha256(c["id"].encode()).digest()[:12]
+            blob = ProcessingBodyCipher(test_processing_key()).encrypt(
+                plain, r["status"], nonce=nonce)
+            v["encrypted_body_b64"] = base64.b64encode(blob).decode()
+            v["processing_key_b64"] = base64.b64encode(
+                test_processing_key()).decode()
+        else:
+            v["encrypted_body_b64"] = None
+            v["processing_key_b64"] = None
         vectors.append(v)
     doc = {"version": 1, "count": len(vectors),
            "wire": "full chain: prepared-request -> mock weird response -> "

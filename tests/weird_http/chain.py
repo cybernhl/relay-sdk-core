@@ -7,18 +7,25 @@ Per case, the complete two-stage flow with real sockets + real AEAD:
   3. mock returns weird wire response -> client reads (http.client)
   4. client strict-checks framing/status, KV-izes response
      -> AEAD process-response -> server decrypts (fidelity check)
-  5. server processes (processing.py) -> KV -> AEAD processed-response
+  5. server double-decrypts (transport, then processing key opens the
+     target-encrypted body; client never held that key and only ever
+     KV-ized ciphertext), processes plaintext (processing.py)
+     -> KV -> AEAD processed-response
      -> client decrypts, extracts, compares with expected outcome
 Reject cases must stop at their declared stage; tamper cases must raise
 CryptoFailure (decrypt-failure zero tolerance, SPEC 16).
 """
-import base64, http.client, json, socket, threading
+import base64, hashlib, http.client, json, socket, threading
 
 from relay_sdk_core.common import (CryptoFailure, decrypt_envelope,
                                    make_encrypted_envelope)
 from relay_sdk_core.server_group import make_kv_payload, parse_kv_payload
 from .harness import Transport, b64d, build_target
 from .processing import process_response
+from .processing_crypto import (HEADER as PROC_HEADER,
+                                ProcessingBodyCipher,
+                                ProcessingDecryptFailure, VALUE as PROC_VALUE,
+                                test_processing_key, wrong_processing_key)
 from .validate import Reject, strip_hop_by_hop, validate_case
 
 FRAMING = {"content-length", "transfer-encoding"}
@@ -27,8 +34,9 @@ FRAMING = {"content-length", "transfer-encoding"}
 class ChainMock:
     """Raw mock target: captures request, serves weird wire response."""
 
-    def __init__(self, case):
+    def __init__(self, case, processing_cipher=None):
         self.case = case
+        self.processing_cipher = processing_cipher
         self.captured = None
         self.sock = socket.socket()
         self.sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -86,6 +94,20 @@ class ChainMock:
         head = [f"HTTP/1.1 {r['status']} X".encode()]
         for k, v in strip_hop_by_hop([tuple(p) for p in r["headers"]]):
             head.append(f"{k}: {v}".encode("latin-1"))
+        # Double encryption, layer 1: target encrypts body under the
+        # processing key (target+server only).  Empty/204/304/HEAD
+        # bodies carry no blob and no header.
+        if c.get("body_encryption") == "processing" and body and \
+                r["status"] not in (204, 304) and \
+                c["request"]["method"] != "HEAD":
+            cipher = self.processing_cipher
+            if c.get("tamper") == "wrong-processing-key":
+                cipher = ProcessingBodyCipher(wrong_processing_key())
+            blob = cipher.encrypt(body, r["status"])
+            if c.get("tamper") == "processing-body":
+                blob = blob[:-1] + bytes([blob[-1] ^ 0xFF])
+            body = blob
+            head.append(f"{PROC_HEADER}: {PROC_VALUE}".encode())
         if wire == "interim-100":
             return (b"HTTP/1.1 100 Continue\r\n\r\n" +
                     b"\r\n".join(head + [f"Content-Length: {len(body)}".encode(),
@@ -151,7 +173,8 @@ def expected_processed(case, read_status, read_headers, read_body):
     extracts: status preserved, headers = read headers (framing/hop
     stripped) + processing additions, body per processing mode."""
     headers = [(k, v) for k, v in read_headers
-               if k.lower() not in FRAMING]
+               if k.lower() not in FRAMING
+               and k.lower() != PROC_HEADER.lower()]
     headers = strip_hop_by_hop(headers)
     body = read_body
     if case["process"] in ("add-header", "json-mark"):
@@ -175,6 +198,9 @@ class Chain:
     def __init__(self):
         self.t = Transport()
         self.n = 0
+        # Processing key: target + server only.  Client code paths in
+        # this harness never receive it.
+        self.processing_cipher = ProcessingBodyCipher(test_processing_key())
 
     def run_case(self, case):
         t = self.t
@@ -198,7 +224,7 @@ class Chain:
             return False, "prepared-request KV fidelity lost"
 
         # 2. client reconstructs -> mock target (weird wire response)
-        mock = ChainMock(case).start()
+        mock = ChainMock(case, self.processing_cipher).start()
         conn = http.client.HTTPConnection("127.0.0.1", mock.port, timeout=10)
         target_case = {"path": req["path"], "query": req["query"]}
         conn.putrequest(req["method"], build_target(target_case),
@@ -275,10 +301,32 @@ class Chain:
         if read_status != case["response"]["status"]:
             return False, f"read status {read_status} != " \
                           f"{case['response']['status']}"
-        if read_body != b64d(case["response"]["body_b64"]):
+        plain_body = b64d(case["response"]["body_b64"])
+        encrypted = case.get("body_encryption") == "processing" and \
+            plain_body and read_status not in (204, 304) and \
+            req["method"] != "HEAD"
+        if encrypted:
+            # Client blindness: what the client read/KV-izes must be
+            # processing ciphertext, never plaintext.
+            if read_body == plain_body:
+                return False, "client read plaintext body (not encrypted)"
+            if len(plain_body) >= 8 and plain_body in read_body:
+                return False, "plaintext visible inside client-read body"
+            if (PROC_HEADER, PROC_VALUE) not in kv_headers:
+                return False, "processing encryption header missing in KV"
+            try:
+                ProcessingBodyCipher(hashlib.sha256(
+                    b"client-has-no-processing-key").digest()).decrypt(
+                    read_body, read_status)
+                return False, "client-side wrong key decrypted body"
+            except ProcessingDecryptFailure:
+                pass
+        elif read_body != plain_body:
             return False, "read body != mock body"
         want_headers = _norm(strip_hop_by_hop(
             [tuple(p) for p in case["response"]["headers"]]))
+        if encrypted:
+            want_headers = want_headers + [(PROC_HEADER, PROC_VALUE)]
         if _norm(kv_headers) != want_headers:
             return False, f"KV headers {_norm(kv_headers)!r} != {want_headers!r}"
 
@@ -309,10 +357,33 @@ class Chain:
                 [list(p) for p in kv_headers] or srv["body"] != read_body:
             return False, "server-decrypted response KV fidelity lost"
 
-        # 6. server processes -> processed-response (AEAD) -> client
+        # 6. server double-decrypts: transport done above, now the
+        # processing key opens the body; then process plaintext.
+        stage = "processing-decrypt"
+        srv_headers = [tuple(p) for p in srv["headers"]]
+        srv_body = srv["body"]
+        if (PROC_HEADER, PROC_VALUE) in srv_headers:
+            try:
+                srv_body = self.processing_cipher.decrypt(
+                    srv_body, read_status)
+            except ProcessingDecryptFailure as e:
+                if case["expect"] == "reject" and \
+                        case["reject_stage"] == "processing-decrypt":
+                    return True, f"rejected at processing-decrypt: {e}"
+                return False, f"unexpected processing-decrypt failure: {e}"
+            if srv_body != plain_body:
+                return False, "server processing-decrypted body != mock plaintext"
+            srv_headers = [(k, v) for k, v in srv_headers
+                           if k.lower() != PROC_HEADER.lower()]
+        elif case.get("tamper") in ("processing-body",
+                                    "wrong-processing-key"):
+            return False, "processing tamper case had no encrypted body"
+        if case["expect"] == "reject" and \
+                case["reject_stage"] == "processing-decrypt":
+            return False, "expected processing-decrypt reject, chain continued"
         stage = "aead-processed"
         p_status, p_headers, p_body = process_response(
-            read_status, kv_headers, read_body, case["process"])
+            read_status, srv_headers, srv_body, case["process"])
         out_payload = make_kv_payload(
             req["method"], req["path"],
             headers=[list(p) for p in p_headers], query=[],
@@ -337,7 +408,7 @@ class Chain:
                           "chain completed"
         final = parse_kv_payload(dec["payload"])
         exp_status, exp_headers, exp_body = expected_processed(
-            case, read_status, kv_headers, read_body)
+            case, read_status, kv_headers, plain_body)
         if dec["payload"].get("status") != exp_status:
             return False, "final status != expected"
         if [list(p) for p in final["headers"]] != \

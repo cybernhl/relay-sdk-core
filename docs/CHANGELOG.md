@@ -3,6 +3,8 @@
 
 ## v0.2.0-SNAPSHOT（2026-12-24）
 
+- 2026-12-24：怪異回應鏈路雙層加密修正（Sit）：mock response body 先以加工 key AEAD 加密（target+server 持有、client 不知），client KV 化密文 + 傳輸 AEAD 第二次加密，server 雙解後加工回明文；538 筆（accept 489/reject 49，含加工竄改/key 不符/client-blind）538/538 PASS；Kotlin ProcessingBodyCipher + 向量同步，CI 驗證
+
 - 2026-12-24：怪異回應完整鏈路測試 519 筆（accept 484/reject 35）prepared-request AEAD→client 重組 post→mock 怪異 wire response→KV 化→process-response AEAD→server 加工→processed-response AEAD→client 抽出比對，519/519 PASS，CI 加入；Kotlin 向量 519 筆 + ResponseProcessing + WeirdResponseChainVectorsTest 盲寫；報告 docs/weird-response-chain-test.md
 
 - 2026-12-24：怪異 HTTP 傳輸測試 390 筆（accept 335/reject 55）Python AEAD envelope→拆解→validate→真實 HTTP 重組 vs raw mock，390/390 PASS，CI 加入；Kotlin 對照向量 390 筆 + WeirdHttpVectorsTest 盲寫；修正 Kotlin wire 格式（path/body_b64/KvEntry pair array/Envelope snake_case）與 KvValidation 規則；報告 docs/weird-http-transport-test.md

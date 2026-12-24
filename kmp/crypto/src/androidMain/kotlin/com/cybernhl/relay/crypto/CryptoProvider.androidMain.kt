@@ -11,4 +11,5 @@ actual object CryptoProvider {
         sharedSecret: ByteArray, transcript: ByteArray, initiator: Boolean,
     ): Pair<SessionCipher, SessionCipher> = TODO("platform crypto not yet wired")
     actual fun sha256(data: ByteArray): ByteArray = TODO("platform crypto not yet wired")
+    actual fun processingBodyCipher(key: ByteArray): ProcessingBodyCipher = TODO("platform crypto not yet wired")
 }
