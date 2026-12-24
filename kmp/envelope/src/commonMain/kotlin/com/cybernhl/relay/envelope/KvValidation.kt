@@ -6,7 +6,7 @@ package com.cybernhl.relay.envelope
  * must reject framing ambiguity and injection (RFC 9110/9112 strict).
  */
 object KvValidation {
-    private val token = Regex("^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$")
+    private val token = Regex("^[!#$%&'*+\\-.^_`|~0-9A-Za-z]+$")
     private val framing = setOf("content-length", "transfer-encoding")
     val hopByHop = setOf(
         "connection", "keep-alive", "proxy-connection", "te", "trailer",

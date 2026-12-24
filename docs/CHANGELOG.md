@@ -3,6 +3,8 @@
 
 ## v0.2.0-SNAPSHOT（2026-12-24）
 
+- 2026-12-24：KMP 修正：android {} 改 extensions.configure<LibraryExtension>、KvValidation regex `\-` escape 修正；依 Sit 指示不本機跑 gradle，GitHub Actions 驗證
+
 - 2026-12-24：transport KV HTTP 共用層：KvHttpExecutor 介面、KvHttpRebuilder/QueryEncoding/FramingGuard/ResponseKvEncoder、KtorHttpExecutor 移 commonMain engine 注入對齊 client-runtime；重組/framing 單元測試盲寫；未本機跑 gradle，CI 驗證
 
 - 2026-12-24：怪異回應鏈路雙層加密修正（Sit）：mock response body 先以加工 key AEAD 加密（target+server 持有、client 不知），client KV 化密文 + 傳輸 AEAD 第二次加密，server 雙解後加工回明文；538 筆（accept 489/reject 49，含加工竄改/key 不符/client-blind）538/538 PASS；Kotlin ProcessingBodyCipher + 向量同步，CI 驗證

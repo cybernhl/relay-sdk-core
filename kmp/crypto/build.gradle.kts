@@ -26,7 +26,7 @@ kotlin {
     }
 }
 if (System.getenv("RELAY_ANDROID") == "1") {
-    android {
+    extensions.configure<com.android.build.gradle.LibraryExtension>("android") {
         namespace = "com.cybernhl.relay.crypto"
         compileSdk = 34
         defaultConfig { minSdk = 24 }
