@@ -25,7 +25,7 @@ SDK 共用核心：envelope、媒合交握、端到端加密、session 狀態機
 
 ## 狀態
 
-PoC 規劃中：機制已在本地 PoC 驗證，本 repo 為正式拆分骨架，尚未發布。
+PoC 已拆分進本 repo（`v0.1.0-poc`），機制經本地 PoC 與 smoke test 驗證；尚未發布正式版，介面可能變更。
 
 ## 文件
 
@@ -38,3 +38,15 @@ PoC 規劃中：機制已在本地 PoC 驗證，本 repo 為正式拆分骨架�
 ## Server 群組與容錯（SPEC §19）
 
 `relay_sdk_core/server_group.py` 為共用核心：多 client KV 狀態（client_id+session_id 命名空間隔離、每 client 併發上限、txn 上下文/seq/配額/最後活動）、商城簽章成員證書驗證（無證書/偽造/過期/撤銷拒絕）、成員移除撤銷+群組金鑰輪替（舊金鑰解不開新 wrapped 上下文）、epoch/lease fencing（舊 epoch 與同 epoch 衝突拒絕）、client 單一 active server + presence/LWT 與低頻心跳閾值切換 + rekey（新 ephemeral session key、未完成 txn 標記失敗不重打）、KV/JSON canonical 編碼（headers/query 陣列保序保重複鍵、body base64、特殊字元由 JSON serializer 跳脫；MD5 是雜湊非編碼，不用於傳輸，完整性靠 AEAD tag 與簽章）。
+
+## History / 變更歷史
+
+| 日期 | 版本 | 變更 |
+|---|---|---|
+| 2026-12-24 | v0.1.0-poc | 初始骨架：README + docs/protocol.md（私有協定文件）（`f6384b9`） |
+| 2026-12-24 | v0.1.0-poc | PoC 拆分進 repo：common/peer/init_brokers/camouflage/cover_traffic 共用核心（`1c7335a`） |
+| 2026-12-24 | v0.1.0-poc | 補齊 .gitignore、LICENSE 佔位、SECURITY.md、CI workflow、版本 badge（`a6a1ec3`） |
+| 2026-12-24 | v0.1.0-poc | SPEC §19 server 群組容錯核心 server_group.py：多 client KV、成員證書驗證、epoch fencing、切換 rekey、KV/JSON canonical 編碼（`63a30a4`） |
+| 2026-12-24 | v0.1.0-poc | README History 章節 + docs/CHANGELOG.md；修正狀態敘述與文件索引 |
+
+完整紀錄見 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
