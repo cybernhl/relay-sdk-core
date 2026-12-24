@@ -1,5 +1,9 @@
 # relay-sdk-core
 
+[![CI](https://github.com/cybernhl/relay-sdk-core/actions/workflows/ci.yml/badge.svg)](https://github.com/cybernhl/relay-sdk-core/actions/workflows/ci.yml)
+
+Version: `v0.1.0-poc`（PoC 階段，介面可能變更）
+
 Shared SDK core — envelope, matching handshake, end-to-end encryption, session state machine and transport abstraction. Private.
 
 SDK 共用核心：envelope、媒合交握、端到端加密、session 狀態機、傳輸抽象。私有
