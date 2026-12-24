@@ -3,6 +3,8 @@
 
 ## v0.2.0-SNAPSHOT（2026-12-24）
 
+- 2026-12-24：怪異 HTTP 傳輸測試 390 筆（accept 335/reject 55）Python AEAD envelope→拆解→validate→真實 HTTP 重組 vs raw mock，390/390 PASS，CI 加入；Kotlin 對照向量 390 筆 + WeirdHttpVectorsTest 盲寫；修正 Kotlin wire 格式（path/body_b64/KvEntry pair array/Envelope snake_case）與 KvValidation 規則；報告 docs/weird-http-transport-test.md
+
 - 2026-12-24：Git 工作規則 docs/git-workflow.md（動手前 fetch/pull --rebase 同步、不開分支、禁止 force push）
 
 - 2026-12-24：KMP 骨架（Phase 4）：`kmp/` 模組化單一職責、JVM/Android/iOS targets、expect/actual 平台層、單元測試範例、CI（JVM jar/Android AAR/iOS XCFramework）；未本機編譯（Gradle daemon 網路被擋，盲寫先行），由 CI 驗證

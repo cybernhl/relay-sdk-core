@@ -16,4 +16,6 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
       - name: Smoke test
-        run: python tests/test_smoke.py
+        run: |
+          python tests/test_smoke.py
+          python tests/test_weird_http.py
