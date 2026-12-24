@@ -7,3 +7,4 @@
 - [kmp.md](kmp.md)：KMP SDK 骨架（Phase 4）
 - [Git 工作規則（fetch/pull 先行、不開分支）](git-workflow.md)
 - [weird-http-transport-test.md](weird-http-transport-test.md)：怪異 HTTP 傳輸測試 390 筆與拆解問題
+- [weird-response-chain-test.md](weird-response-chain-test.md)：怪異回應完整鏈路測試 519 筆（四段 AEAD + server 加工）

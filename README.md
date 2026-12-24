@@ -61,6 +61,8 @@ PoC 已拆分進本 repo（`v0.1.0-poc`），機制經本地 PoC 與 smoke test 
 
 | 2026-12-24 | v0.2.0-SNAPSHOT | 怪異 HTTP 傳輸測試 390 筆（AEAD→拆解→真實重組）全過；Kotlin wire 格式修正 path/body_b64/pair array + KvValidation + 向量對照測試（docs/weird-http-transport-test.md） |
 
+| 2026-12-24 | v0.2.0-SNAPSHOT | 怪異回應完整鏈路測試 519 筆（四段 AEAD+真實 socket+server 加工）全過；Kotlin ResponseProcessing + 向量對照（docs/weird-response-chain-test.md） |
+
 完整紀錄見 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
 
 ## KMP SDK（Phase 4）
