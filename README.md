@@ -48,5 +48,6 @@ PoC 已拆分進本 repo（`v0.1.0-poc`），機制經本地 PoC 與 smoke test 
 | 2026-12-24 | v0.1.0-poc | 補齊 .gitignore、LICENSE 佔位、SECURITY.md、CI workflow、版本 badge（`a6a1ec3`） |
 | 2026-12-24 | v0.1.0-poc | SPEC §19 server 群組容錯核心 server_group.py：多 client KV、成員證書驗證、epoch fencing、切換 rekey、KV/JSON canonical 編碼（`63a30a4`） |
 | 2026-12-24 | v0.1.0-poc | README History 章節 + docs/CHANGELOG.md；修正狀態敘述與文件索引 |
+| 2026-12-24 | v0.1.0-poc | SPEC §19 HiveMQ 真 broker 實測：presence/LWT+心跳+announce 接線、MqttConn will/keepalive、scripts/test_hivemq_server_group.py（15/15） |
 
 完整紀錄見 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
