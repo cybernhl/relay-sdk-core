@@ -8,6 +8,7 @@ from .common import (CryptoFailure, HelloSession, Identity, MqttConn, canon,
                      load_json, log, match_ack_msg, open_sealed, sha256_hex, sign_obj,
                      verify_obj)
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+from .errors import ERROR_LOG
 from .camouflage import CamouflageError, unwrap_obj
 from .cover_traffic import CoverTrafficError, classify_cover
 from .init_brokers import (InitBrokerManager, load_initial_init_brokers,
@@ -86,14 +87,15 @@ class Peer:
     def _load_tamper_queue(self):
         try:
             return load_json(self._tamper_queue_path())
-        except Exception:
+        except Exception as e:
+            ERROR_LOG.record("peer.tamper_queue_load", e)
             return []
 
     def _save_tamper_queue(self):
         try:
             atomic_write_json(self._tamper_queue_path(), self._tamper_queue)
-        except Exception:
-            pass
+        except Exception as e:
+            ERROR_LOG.record('peer', e)
 
     def report_tamper(self, failure, content, shop_order_id=None,
                       attempt=None):
@@ -277,8 +279,8 @@ class Peer:
         try:
             if old:
                 old.disconnect()
-        except Exception:
-            pass
+        except Exception as e:
+            ERROR_LOG.record('peer', e)
         self._connect_init()
         self.init_mqtt.publish(f"relay/init/register/{self.id}", self._reg())
         if self.match_ctx and self.match_ctx.get("topic1"):
@@ -351,8 +353,8 @@ class Peer:
                                      {"type": "match-failed-notice",
                                       "match_id": self.handshake["match_id"],
                                       "reason": payload.get("reason")}))
-                except Exception:
-                    pass
+                except Exception as e:
+                    ERROR_LOG.record('peer', e)
                 self.match_ctx = None
                 self.pending_handshake = None
                 self.save_status("match-failed")
@@ -432,16 +434,16 @@ class Peer:
                         self.init_mqtt.publish(
                             topic, heartbeat_msg(self.identity, listing_id,
                                                  passphrase))
-                    except Exception:
-                        pass
+                    except Exception as e:
+                        ERROR_LOG.record('peer', e)
                 time.sleep(2)
         threading.Thread(target=_beat, daemon=True).start()
         # immediate first beat so present/order checks see online quickly
         try:
             self.init_mqtt.publish(topic, heartbeat_msg(
                 self.identity, listing_id, passphrase))
-        except Exception:
-            pass
+        except Exception as e:
+            ERROR_LOG.record('peer', e)
 
     def on_topic1_msg(self, topic, payload):
         ctx = self.match_ctx
@@ -532,8 +534,8 @@ class Peer:
             info = self.init_mqtt.publish(ctx["topic1"], report, retain=True)
             try:
                 info.wait_for_publish(timeout=5)
-            except Exception:
-                pass
+            except Exception as e:
+                ERROR_LOG.record('peer', e)
             log(self.id, "completion report sent on init topic1 "
                          "(sig bound to order + hello transcript hash)")
             self.detach_init()
@@ -658,8 +660,8 @@ class Peer:
                         sign_obj(self.identity,
                                  {"type": "presence-heartbeat",
                                   "match_id": self.handshake["match_id"]}))
-                except Exception:
-                    pass
+                except Exception as e:
+                    ERROR_LOG.record('peer', e)
                 if self._peer_last_seen and \
                         time.time() - self._peer_last_seen > timeout_s:
                     log(self.id, "peer presence heartbeat timeout; "
@@ -769,8 +771,8 @@ class Peer:
                     f"{self.prefix}/{self.id}/presence",
                     sign_obj(self.identity, {"type": "crypto-abort-notice",
                                              "match_id": match_id}))
-        except Exception:
-            pass
+        except Exception as e:
+            ERROR_LOG.record('peer', e)
         try:
             self.reconnect_init()
             self.init_mqtt.publish(f"relay/init/control/{self.id}/crypto-failure", report)

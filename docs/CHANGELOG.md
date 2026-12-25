@@ -3,6 +3,8 @@
 
 ## v0.2.0-SNAPSHOT（2026-12-24）
 
+- 2026-12-25：強韌性審查 docs/robustness-audit.md：errors.py 中立錯誤碼+ErrorLog+guard、靜默吞錯清零（common/peer）、_on_msg 不殺 thread、decrypt 壞 base64 改 CryptoFailure、Kotlin RelayErrorLog 鏡像盲寫、fuzz 316 probes 零崩潰 CI 加入
+
 - 2026-12-24：KMP 修正：android {} 改 extensions.configure<LibraryExtension>、KvValidation regex `\-` escape 修正；依 Sit 指示不本機跑 gradle，GitHub Actions 驗證
 
 - 2026-12-24：transport KV HTTP 共用層：KvHttpExecutor 介面、KvHttpRebuilder/QueryEncoding/FramingGuard/ResponseKvEncoder、KtorHttpExecutor 移 commonMain engine 注入對齊 client-runtime；重組/framing 單元測試盲寫；未本機跑 gradle，CI 驗證

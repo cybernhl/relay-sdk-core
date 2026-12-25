@@ -59,6 +59,7 @@ PoC 已拆分進本 repo（`v0.1.0-poc`），機制經本地 PoC 與 smoke test 
 
 | 2026-12-24 | v0.1.0-poc | Git 工作規則：fetch/pull 先行、不開分支（docs/git-workflow.md） |
 
+| 2026-12-25 | v0.2.0-SNAPSHOT | 強韌性：錯誤分類/log/回傳、靜默吞錯清零、fuzz 316 零崩潰（docs/robustness-audit.md） |
 | 2026-12-24 | v0.2.0-SNAPSHOT | KMP 修正：5 模組 android {} 改 extensions.configure<LibraryExtension>（無 RELAY_ANDROID 時 script 可編譯）、KvValidation regex escape 修正；本機不跑 gradle，CI 驗證 |
 
 | 2026-12-24 | v0.2.0-SNAPSHOT | 怪異 HTTP 傳輸測試 390 筆（AEAD→拆解→真實重組）全過；Kotlin wire 格式修正 path/body_b64/pair array + KvValidation + 向量對照測試（docs/weird-http-transport-test.md） |

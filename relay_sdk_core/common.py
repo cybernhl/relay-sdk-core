@@ -6,6 +6,7 @@ from paho.mqtt.properties import Properties
 from paho.mqtt.packettypes import PacketTypes
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from cryptography.exceptions import InvalidSignature
+from .errors import ERROR_LOG
 
 
 def canon(obj) -> bytes:
@@ -258,8 +259,8 @@ class MqttConn:
             if reconnect and self.on_connect_cb:
                 try:
                     self.on_connect_cb()
-                except Exception:
-                    pass
+                except Exception as e:
+                    ERROR_LOG.record("mqtt.on_connect_cb", e)
         else:
             self.connect_error = str(reason_code)
 
@@ -268,8 +269,8 @@ class MqttConn:
         if self.on_disconnect_cb:
             try:
                 self.on_disconnect_cb()
-            except Exception:
-                pass
+            except Exception as e:
+                ERROR_LOG.record("mqtt.on_disconnect_cb", e)
 
     @property
     def is_connected(self):
@@ -280,7 +281,10 @@ class MqttConn:
             payload = json.loads(msg.payload.decode()) if msg.payload else {}
         except Exception:
             payload = {"_raw": msg.payload.decode(errors="replace")}
-        self.on_message(msg.topic, payload, msg.properties)
+        try:
+            self.on_message(msg.topic, payload, msg.properties)
+        except Exception as e:
+            ERROR_LOG.record(f"mqtt.on_message:{msg.topic}", e)
 
     def connect(self, timeout=10):
         self.client.connect(self.host, self.port, keepalive=self.keepalive)
@@ -310,8 +314,8 @@ class MqttConn:
         try:
             self.client.disconnect()
             self.client.loop_stop()
-        except Exception:
-            pass
+        except Exception as e:
+            ERROR_LOG.record("mqtt.disconnect", e)
 
 
 def atomic_write_json(path, obj):
@@ -403,7 +407,10 @@ class SessionCrypto:
     def decrypt(self, env):
         txn_id, phase, seq = env.get("txn_id"), env.get("phase"), env.get("seq")
         ct_b64 = env.get("ciphertext", "")
-        ct_hash = sha256_hex(b64d(ct_b64)) if ct_b64 else None
+        try:
+            ct_hash = sha256_hex(b64d(ct_b64)) if ct_b64 else None
+        except Exception:
+            raise CryptoFailure("bad_ciphertext_encoding", seq, txn_id, None)
         if self.destroyed or self.recv_key is None:
             raise CryptoFailure("session_key_destroyed", seq, txn_id, ct_hash)
         if not isinstance(seq, int) or seq < 1:
