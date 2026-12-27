@@ -93,3 +93,5 @@ JSON/binary 回應、AEAD 竄改（process/processed 兩方向各 6 筆）、
 - `kmp/crypto/.../ProcessingBodyCipher.kt` Kotlin 加工層對照
 - `kmp/crypto/src/jvmTest/.../ProcessingBodyCipherVectorsTest.kt`
 - `kmp/envelope/src/jvmTest/.../WeirdResponseChainVectorsTest.kt`
+
+> 2026-12-28 擴充至 605 筆（+67），清單見 weird-request-response-cases.md。

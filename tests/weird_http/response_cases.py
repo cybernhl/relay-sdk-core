@@ -297,6 +297,46 @@ def build_chain_cases():
         body_encryption="none",
         note="unencrypted target body still chains (no processing header)")
 
+    # --- H: extra wire oddities (2026-12-28) ---
+    add("wire-trailer-cl",
+        {"status": 200, "headers": [["X-A", "1"]],
+         "body_b64": b64("trailer-body")},
+        wire="chunked-trailer-cl",
+        note="trailer Content-Length must not reframe; trailers not in KV")
+    add("wire-chunk-overflow",
+        {"status": 200, "headers": [], "body_b64": b64("hello")},
+        wire="chunk-overflow", expect="reject",
+        reject_stage="client-read",
+        note="chunk size overflow must not hang or wrap")
+    add("wire-chunk-uppercase",
+        {"status": 200, "headers": [], "body_b64": b64("upper-hex")},
+        wire="chunk-uppercase", note="uppercase hex chunk size")
+    add("wire-bare-lf",
+        {"status": 200, "headers": [["X-A", "1"]],
+         "body_b64": b64("lf-body")},
+        wire="bare-lf",
+        note="bare LF line endings: parser leniency documented")
+    add("wire-space-before-colon",
+        {"status": 200, "headers": [["X-Bad", "v"]],
+         "body_b64": b64("x")},
+        wire="space-before-colon",
+        note="whitespace before colon: http.client normalizes name to "
+             "X-Bad before client-validate can see it (known parser "
+             "leniency; KV-side name with space rejects in 390 suite)")
+    add("wire-interim-103",
+        {"status": 200, "headers": [], "body_b64": b64("after-103")},
+        wire="interim-103", expect="reject",
+        reject_stage="client-validate",
+        note="103 Early Hints: http.client returns it as final, strict "
+             "validate rejects non-final status (known gap: engine "
+             "must skip interim 1xx; Ktor behaviour to verify)")
+    add("wire-leading-crlf",
+        {"status": 200, "headers": [], "body_b64": b64("lead")},
+        wire="leading-crlf", expect="reject",
+        reject_stage="client-read",
+        note="leading blank lines: http.client BadStatusLine "
+             "(RFC 9112 suggests ignoring one; strict reject here)")
+
     return list(_cases)
 
 

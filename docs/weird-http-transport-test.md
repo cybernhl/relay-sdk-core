@@ -57,3 +57,5 @@ multipart、cookie 多值、Set-Cookie expires 逗號、百分號編碼、null b
 - `scripts/generate_weird_vectors.py` 向量產生
 - `kmp/envelope/.../KvValidation.kt` Kotlin 對照規則
 - `kmp/envelope/src/jvmTest/.../WeirdHttpVectorsTest.kt` 向量測試
+
+> 2026-12-28 擴充至 480 筆（+90），清單見 weird-request-response-cases.md。

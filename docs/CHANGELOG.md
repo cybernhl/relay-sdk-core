@@ -3,6 +3,8 @@
 
 ## v0.2.0-SNAPSHOT（2026-12-24）
 
+- 2026-12-28：怪異案例擴充（網路查特殊格式）：A 480/480（+90）、B 605/605（+67，含 wire trailer-cl/chunk-overflow/bare-lf/space-before-colon/103/leading-crlf）；發現 103 interim 與冒號前空白 parser 限制已標明；向量同步；清單 docs/weird-request-response-cases.md
+
 - 2026-12-25：強韌性審查 docs/robustness-audit.md：errors.py 中立錯誤碼+ErrorLog+guard、靜默吞錯清零（common/peer）、_on_msg 不殺 thread、decrypt 壞 base64 改 CryptoFailure、Kotlin RelayErrorLog 鏡像盲寫、fuzz 316 probes 零崩潰 CI 加入
 
 - 2026-12-24：KMP 修正：android {} 改 extensions.configure<LibraryExtension>、KvValidation regex `\-` escape 修正；依 Sit 指示不本機跑 gradle，GitHub Actions 驗證

@@ -164,6 +164,139 @@ def build_cases():
         add("fuzz-body", body_b64=b64(bytes((i * 31 + j * 17) % 256
                                            for j in range(i * 13 % 500))),
             headers=[["X-Fuzz", str(i)]])
+    # --- extra weird formats (2026-12-28, web-researched) ---
+    # TE/CL obfuscation (TE.TE / CL.TE / TE.CL / CL.0 family): any real
+    # framing header from KV rejects; lookalike names are plain headers
+    # at transport layer (downstream parsers may disagree -- documented).
+    for hdrs in [[["Transfer-Encoding", "xchunked"]],
+                 [["Transfer-Encoding", "chunked\x0b"]],
+                 [["Transfer-Encoding", "chunked\x0c"]],
+                 [["Transfer-Encoding", " chunked"]],
+                 [["Transfer-Encoding", "chunked;"]],
+                 [["Transfer-Encoding", "identity"],
+                  ["Transfer-Encoding", "chunked"]],
+                 [["Content-Length", "+5"]],
+                 [["Content-Length", "0x5"]],
+                 [["Content-Length", "5, 5"]],
+                 [["Content-Length", "5 "]],
+                 [["Content-Length", "99999999999999999999999999"]],
+                 [["Content-Length", "-1"]],
+                 [["Content-Length", ""]]]:
+        add("smuggling-reject", expect="reject", headers=hdrs,
+            body_b64=b64("hello"), note="framing ambiguity must reject")
+    for name in ["Transfer-Encoding ", "Transfer-Encoding\x0b",
+                 "Transfer-Encoding\x0c", "\x0bTransfer-Encoding",
+                 "Content-Length:", "Transfer Encoding"]:
+        add("smuggling-reject", expect="reject", headers=[[name, "chunked"]],
+            note="obfuscated framing header name is not a token")
+    for hdrs in [[["Transfer_Encoding", "chunked"]],
+                 [["Content_Length", "5"]],
+                 [["X-Transfer-Encoding", "chunked"]],
+                 [["TE", "trailers"]]]:
+        add("smuggling-lookalike", headers=hdrs, body_b64=b64("hello"),
+            note="lookalike name: plain header here; some downstream "
+                 "parsers normalize _/- (documented risk)")
+    # header injection attempts
+    for v in ["a\r\nSet-Cookie: evil=1", "a\nLocation: /evil",
+              "a\rb", "a\u2028b", "a\u2029b", "a\u0085b",
+              "a%0d%0aInjected: 1"]:
+        exp = "accept" if "%0d" in v or "\u0085" in v else "reject"
+        add("header-injection", expect=exp, headers=[["X-V", v]],
+            note="CRLF/unicode line separators reject; %-encoded and "
+                 "NEL obs-text are inert bytes")
+    add("header-injection", expect="reject",
+        headers=[["X\uff1aBad", "1"]], note="fullwidth colon in name")
+    # unicode normalization: transport preserves, never normalizes
+    for q in [[["q", "caf\u00e9"]], [["q", "cafe\u0301"]],
+              [["q", "\u212a"]], [["q", "\u0130"]],
+              [["q", "\ufb01"]], [["q", "\u00bd"]],
+              [["\u212a", "kelvin-key"]]]:
+        add("unicode-norm", query=q,
+            note="NFC/NFD/Kelvin/ligature preserved byte-exact in KV")
+    for p in ["/%e4%b8%ad", "/%c0%af", "/%c0%9f", "/a%252fb",
+              "/%2e%2e/%2e%2e/etc", "/a%00b"]:
+        add("unicode-norm", path=p,
+            note="percent forms (incl overlong UTF-8) are opaque ASCII")
+    add("unicode-norm", expect="reject", headers=[["X-V", "cafe\u0301"]],
+        note="combining mark is non-latin-1 in header value")
+    # compression: bytes preserved, SDK never decompresses (bomb-safe)
+    bomb = gzip.compress(b"\x00" * 1_000_000)
+    add("compression", body_b64=b64(bomb),
+        headers=[["Content-Encoding", "gzip"]],
+        note=f"gzip bomb shape: {len(bomb)}B expands to 1MB; "
+             "transport carries compressed bytes only")
+    add("compression", body_b64=b64(gzip.compress(gzip.compress(b"x" * 10000))),
+        headers=[["Content-Encoding", "gzip, gzip"]],
+        note="nested gzip, duplicate coding list")
+    for enc, payload in [("br", b"\x1b\x03\x00fake-brotli"),
+                         ("deflate", b"\x78\x9c\x63\x60\x60\x60\x00\x00"),
+                         ("zstd", b"\x28\xb5\x2f\xfd\x00fake-zstd"),
+                         ("identity", b"plain"), ("unknown-enc", b"???")]:
+        add("compression", body_b64=b64(payload),
+            headers=[["Content-Encoding", enc]],
+            note="unknown/foreign coding: opaque bytes, no decode attempt")
+    # huge numbers everywhere (transport must not parse them)
+    for obj in ['{"a":1e9999}', '{"a":-1e9999}',
+                '{"a":' + "9" * 200 + '}', '{"a":1e-9999}',
+                '{"a":0.30000000000000004}', '[1e308,1e308]']:
+        add("huge-number", body_b64=b64(obj),
+            headers=[["Content-Type", "application/json"]])
+    add("huge-number", headers=[["X-Num", "9" * 100]],
+        query=[["n", "1" * 100]])
+    # trailer / Expect / Upgrade
+    add("trailer", headers=[["Trailer", "X-Checksum"],
+                            ["X-Real", "1"]], body_b64=b64("x"),
+        note="Trailer announcement is hop-by-hop, stripped on rebuild")
+    add("trailer", kind="response",
+        headers=[["Trailer", "Expires"], ["X-Real", "1"]],
+        body_b64=b64("x"))
+    for v in ["100-continue", "100-Continue", "banana"]:
+        add("expect", headers=[["Expect", v]], body_b64=b64("x"),
+            note="Expect forwarded as-is; unknown expectation may 417 "
+                 "at target, transport does not decide")
+    add("upgrade", headers=[["Upgrade", "websocket"],
+                            ["Connection", "Upgrade"],
+                            ["Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ=="],
+                            ["Sec-WebSocket-Version", "13"]],
+        note="Upgrade/Connection hop-by-hop stripped; no tunnel in KV")
+    add("upgrade", headers=[["Upgrade", "h2c"],
+                            ["HTTP2-Settings", "AAMAAABkAAQAAP__"]])
+    add("upgrade", kind="response", status=101, expect="reject",
+        body_b64="", note="101 Switching Protocols is not final here")
+    # CONNECT / request-target forms
+    add("connect-form", method="CONNECT", path="/echo", body_b64="",
+        note="CONNECT token transports; authority-form target below")
+    for p in ["example.com:443", "*", "http://example.com/echo",
+              "https://user@example.com/echo"]:
+        add("target-form-reject", expect="reject", path=p,
+            note="authority/asterisk/absolute-form not in KV path shape; "
+                 "origin-form only, reject rather than guess")
+    for p in ["//example.com/echo", "/a#fragment", "/a\\b", "/a|b",
+              "/a^b", "/a`b", "/a{b}", "/a<b>"]:
+        add("target-form", path=p,
+            note="opaque ASCII path preserved (fragment/backslash "
+                 "semantics are target's problem, documented)")
+    # obs-text header values (0x80-0xFF latin-1 range)
+    for v in ["\x80\x81\x82", "\x9f", "\xa0nbsp", "\x85nel", "\xff\xfe"]:
+        add("obs-text", headers=[["X-V", v]],
+            note="obs-text bytes preserved as latin-1")
+    # duplicate singleton headers: pair array preserves, target decides
+    add("dup-singleton", headers=[["Content-Type", "text/plain"],
+                                  ["Content-Type", "application/json"]],
+        body_b64=b64("{}"), note="duplicate Content-Type preserved")
+    add("dup-singleton", headers=[["Host", "a.example"],
+                                  ["Host", "b.example"]],
+        note="duplicate Host preserved; strict targets reject")
+    add("dup-singleton", headers=[["Authorization", "Bearer a"],
+                                  ["Authorization", "Bearer b"]])
+    add("dup-singleton", kind="response",
+        headers=[["Content-Type", "text/html"],
+                 ["Content-Type", "application/json"]],
+        body_b64=b64("{}"))
+    add("dup-singleton", kind="response",
+        headers=[["Content-Encoding", "gzip"],
+                 ["Content-Encoding", "br"]],
+        body_b64=b64("x"))
     return list(_cases)
 
 if __name__ == "__main__":

@@ -113,9 +113,12 @@ class ChainMock:
                     b"\r\n".join(head + [f"Content-Length: {len(body)}".encode(),
                                          b"Connection: close"]) +
                     b"\r\n\r\n" + body)
-        if wire in ("chunked", "chunked-ext", "bad-chunk", "cl-plus-te"):
+        if wire in ("chunked", "chunked-ext", "bad-chunk", "cl-plus-te",
+                    "chunked-trailer-cl", "chunk-overflow",
+                    "chunk-uppercase"):
             head.append(b"Transfer-Encoding: chunked")
-        if wire == "cl":
+        if wire in ("cl", "bare-lf", "space-before-colon",
+                    "interim-103", "leading-crlf"):
             head.append(f"Content-Length: {len(body)}".encode())
         elif wire == "dup-cl":
             head.append(f"Content-Length: {len(body)}".encode())
@@ -150,6 +153,28 @@ class ChainMock:
                     b"0\r\nX-Trailer: t\r\n\r\n")
         if wire == "bad-chunk":
             return raw_head + b"ZZZ\r\n" + body + b"\r\n0\r\n\r\n"
+        if wire == "chunked-trailer-cl":
+            # trailer smuggles a framing field; parser must not let it
+            # reframe the body, and trailers never enter KV
+            return (raw_head + b"%x\r\n%s\r\n0\r\n"
+                    b"Content-Length: 999\r\nX-Trailer: t\r\n\r\n"
+                    % (len(body), body))
+        if wire == "chunk-overflow":
+            return raw_head + b"fffffffffffffffff\r\n" + body
+        if wire == "chunk-uppercase":
+            return (raw_head + b"%X\r\n%s\r\n0\r\n\r\n"
+                    % (len(body), body))
+        if wire == "bare-lf":
+            lf_head = b"\n".join(head) + b"\n\n"
+            return lf_head + body
+        if wire == "space-before-colon":
+            return (b"\r\n".join(head + [b"X-Bad : v"]) +
+                    b"\r\n\r\n" + body)
+        if wire == "interim-103":
+            return (b"HTTP/1.1 103 Early Hints\r\nLink: </a>; rel=preload"
+                    b"\r\n\r\n" + raw_head + body)
+        if wire == "leading-crlf":
+            return b"\r\n\r\n" + raw_head + body
         if wire == "extra-junk":
             return raw_head + body + b"JUNKJUNK"
         return raw_head + body
