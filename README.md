@@ -12,6 +12,44 @@ SDK 共用核心：envelope、媒合交握、端到端加密、session 狀態機
 
 私有共用核心：envelope、媒合交握、Ed25519/X25519/HKDF/ChaCha20-Poly1305、解密失敗零容忍、session 狀態機、傳輸抽象、備援驗簽與竄改回報。供 server/client SDK 共用，協定文件放本 repo。
 
+## 結構（對照 core / shared / app 分層）
+
+本 repo 是 **core 層（共用核心）**：server/client SDK 都依賴它；整合者不直接使用本 repo，只用 server/client SDK 公開介面。
+
+```
+relay-sdk-core/
+├── relay_sdk_core/     Python 核心（PoC 權威實作）
+│   ├── common.py       envelope、Ed25519/X25519/HKDF/AEAD、收據
+│   ├── peer.py         媒合 session 狀態機、交握、傳輸接線
+│   ├── init_brokers.py 入口/備援驗簽與切換
+│   ├── server_group.py §19 多 client KV、證書驗證、epoch fencing
+│   ├── camouflage.py / cover_traffic.py   偽裝與掩護分類
+│   └── errors.py       中立錯誤碼 + ErrorLog（不靜默吞錯）
+├── kmp/                Kotlin Multiplatform 骨架（Phase 4）
+│   └── crypto / envelope / session / transport / platform（各單一職責）
+├── docs/               協定、KMP、怪異 request/response 案例與測試報告
+├── scripts/            向量產生、偽裝示範、真實環境實測
+└── tests/              smoke、怪異 HTTP/鏈路、robustness fuzz
+```
+
+| 模組 | 職責 |
+|---|---|
+| `common.py` | 加密原語與 envelope；解密失敗零容忍 |
+| `peer.py` | 媒合交握與 session 狀態機（兩端共用） |
+| `init_brokers.py` | 初始/備援入口驗簽、TLS 指紋釘選、切換 |
+| `server_group.py` | §19 server 群組容錯核心 |
+| `kmp/` | 跨平台正式 SDK 骨架（JVM/Android/iOS），CI 驗證 |
+| `tests/` + `docs/weird-*.md` | 怪異案例向量與 accept/reject 規格 |
+
+## 快速開始
+
+```bash
+pip install -r requirements.txt
+python3 tests/test_smoke.py
+python3 scripts/demo_camouflage.py      # 偽裝層示範
+# KMP 建置走 GitHub Actions（不本機跑 Gradle），見 docs/kmp.md
+```
+
 ## 與其他 repo 的關係
 
 | Repo | 職責 |
@@ -22,14 +60,21 @@ SDK 共用核心：envelope、媒合交握、端到端加密、session 狀態機
 | relay-sdk-core | SDK 共用核心（私有） |
 | relay-sdk-server | 加工端 SDK |
 | relay-sdk-client | 執行端 SDK |
+| relay-demo-server-app | 加工端示意 app |
+| relay-demo-client-app | 執行端示意 app（含 Android demo） |
 
 ## 狀態
 
 PoC 已拆分進本 repo（`v0.1.0-poc`），機制經本地 PoC 與 smoke test 驗證；尚未發布正式版，介面可能變更。
 
-## 文件
+## 文件索引
 
-見 [docs/](docs/README.md)。
+- [docs/README.md](docs/README.md)：文件總索引
+- [docs/protocol.md](docs/protocol.md)：協定文件
+- [docs/kmp.md](docs/kmp.md)：KMP SDK 骨架（Phase 4）
+- [docs/weird-request-response-cases.md](docs/weird-request-response-cases.md)：怪異案例清單
+- [docs/robustness-audit.md](docs/robustness-audit.md)：強韌性審查
+- [docs/CHANGELOG.md](docs/CHANGELOG.md)：變更歷史
 
 ## PoC 程式碼
 
@@ -43,10 +88,13 @@ PoC 已拆分進本 repo（`v0.1.0-poc`），機制經本地 PoC 與 smoke test 
 
 > Git 規則：動手前先 fetch / pull --rebase 同步、不開分支、不 force push，見 [docs/git-workflow.md](docs/git-workflow.md)。
 
+> 授權：`LICENSE` 目前為 proprietary 佔位（All rights reserved），正式授權方式待 owner 決定；public 前須先定版，勿逕行套用開源授權。
+
 ## History / 變更歷史
 
 | 日期 | 版本 | 變更 |
 |---|---|---|
+| 2026-12-29 | v0.1.0-poc | public 前整理：README 補結構圖/模組職責表/快速開始/文件索引、LICENSE 佔位提醒；secret 與 transport 洩漏掃描（見 docs/CHANGELOG） |
 | 2026-12-24 | v0.1.0-poc | 初始骨架：README + docs/protocol.md（私有協定文件）（`f6384b9`） |
 | 2026-12-24 | v0.1.0-poc | PoC 拆分進 repo：common/peer/init_brokers/camouflage/cover_traffic 共用核心（`1c7335a`） |
 | 2026-12-24 | v0.1.0-poc | 補齊 .gitignore、LICENSE 佔位、SECURITY.md、CI workflow、版本 badge（`a6a1ec3`） |
